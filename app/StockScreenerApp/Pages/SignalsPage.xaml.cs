@@ -55,7 +55,7 @@ public partial class SignalsPage : ContentPage
             var order = new[] { "SELL", "BUY", "HOLD", "WATCH" };
             var titles = new Dictionary<string, string>
             {
-                ["SELL"] = "Sell (your holdings)", ["BUY"] = "Buy", ["HOLD"] = "Hold (your holdings)", ["WATCH"] = "Paused: market filter off",
+                ["SELL"] = "Sell (your holdings)", ["BUY"] = "Buy", ["HOLD"] = "Hold (your holdings)", ["WATCH"] = "Watch (market filter off or daily buy limit)",
             };
             day.Signals.RemoveAll(s => s.IsPlaceholder);
             if (!day.Signals.Any(s => s.Action is "BUY" or "WATCH") && day.TradeDate != null)

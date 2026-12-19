@@ -1,0 +1,28 @@
+{
+  "legs": [
+    {
+      "setup": "momentum",
+      "filters": "trend",
+      "regime": "dsex_ema50_breadth",
+      "stop_mode": "atr",
+      "stop_atr": 1.5,
+      "max_stop_pct": 0.07,
+      "target_pct": 0.20,
+      "exit_mode": "bracket",
+      "lock_r": 2.0,
+      "trail_atr": 3.0,
+      "be_r": 0.0,
+      "max_new_per_day": 2,
+      "max_hold": 100,
+      "max_positions": 8,
+      "min_turnover": 5000000.0,
+      "min_price": 10.0,
+      "min_hold": 2,
+      "cost": 0.005
+    }
+  ],
+  "max_positions": 8,
+  "chosen": "2026-12-19",
+  "note": "Strategy B (research_b): stop <= 7%, target +20%. To use it, copy this file over strategy.json.",
+  "backtest": {"train_cagr": 0.084, "test_cagr": 0.078, "max_drawdown": -0.149, "win_rate": 0.333, "target_rate": 0.267}
+}

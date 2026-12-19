@@ -113,16 +113,19 @@ def history(days: int = 90):
         entry = float(r.price)
         stop = float(r.stop_loss)
         target = float(r.target) if pd.notna(r.target) else float("inf")
-        ps = dict(stop=stop, target=target, highest=entry)
+        ps = strategy.new_position_state(entry, stop, target)
         status, exit_px, exit_d = "Open", None, None
         for held, (d, b) in enumerate(g.iterrows(), start=1):
             ps["highest"] = max(ps["highest"], b.close)
             ex = strategy.exit_check(ps, b.open, b.high, b.low, b.close, atr.loc[d], 1, held, p)
             if ex:
                 exit_px, reason = ex
+                if reason == "Stop-loss" and ps["stop"] > ps["init_stop"]:
+                    reason = "Breakeven/trailing stop"
                 status = "Target hit" if reason == "Target" else "Stop hit" if reason == "Stop-loss" else reason
                 exit_d = d
                 break
+            strategy.update_stop(ps, b.high, b.close, atr.loc[d], p)
         last = float(g.close.iloc[-1]) if len(g) else entry
         ref = exit_px if exit_px is not None else last
         out.append(dict(trade_date=str(r.trade_date), code=r.code, action=r.action, score=_f(r.score), price=entry,

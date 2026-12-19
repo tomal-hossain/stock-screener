@@ -1,0 +1,28 @@
+{
+  "legs": [
+    {
+      "setup": "momentum",
+      "filters": "trend",
+      "regime": "dsex_ema50_breadth",
+      "stop_mode": "atr",
+      "stop_atr": 2.0,
+      "max_stop_pct": 0.10,
+      "target_r": 5.0,
+      "exit_mode": "bracket",
+      "lock_r": 2.0,
+      "trail_atr": 3.0,
+      "be_r": 0.0,
+      "max_new_per_day": 2,
+      "max_hold": 80,
+      "max_positions": 8,
+      "min_turnover": 5000000.0,
+      "min_price": 10.0,
+      "min_hold": 2,
+      "cost": 0.005
+    }
+  ],
+  "max_positions": 8,
+  "chosen": "2026-12-19",
+  "note": "research_rr: chosen on 2016-2021, checked on 2022-2026. Stop <= 10%, target 5R (>= 1:3), at most 2 new buys a day (added 2026-12-19 after the 2026 review).",
+  "walk_forward": {"train_cagr": 0.100, "test_cagr": 0.115, "max_drawdown": -0.20, "win_rate": 0.37}
+}

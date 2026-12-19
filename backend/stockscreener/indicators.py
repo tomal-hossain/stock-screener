@@ -179,6 +179,39 @@ def compute(df: pd.DataFrame, index_close: pd.Series | None = None) -> pd.DataFr
     f["ret1"] = c.pct_change()
     # "Frozen" days: many unchanged closes recently (floor-price periods, halted stocks)
     f["flat_days20"] = (c.diff() == 0).rolling(20).sum()
+    # --- trend-template / structure features
+    for n in (50, 150, 200):
+        f[f"sma{n}"] = c.rolling(n).mean()
+    f["sma200_slope"] = f["sma200"] / f["sma200"].shift(21) - 1     # 1-month change of the 200-day average
+    f["hi252"] = f["high"].rolling(252, min_periods=120).max()
+    f["lo252"] = f["low"].rolling(252, min_periods=120).min()
+    f["swing_lo"] = f["low"].rolling(10).min()                       # recent swing low, for structure stops
+    # --- base / contraction features (strategy B): ranges measured up to yesterday, so today can break out
+    hi10, lo10 = f["high"].rolling(10).max().shift(), f["low"].rolling(10).min().shift()
+    f["pivot10"] = hi10                                               # top of the last 10 days: breakout level
+    f["rng10"] = (hi10 - lo10) / c.shift()                            # width of the last 10 days
+    f["rng60"] = (f["high"].rolling(60).max().shift() - f["low"].rolling(60).min().shift()) / c.shift()
+    f["hi252_prev"] = f["high"].rolling(252, min_periods=120).max().shift()
+    down_vol = v.where(c.diff() < 0, 0.0)
+    f["down_vol_max10"] = down_vol.rolling(10).max().shift()          # biggest down-day volume, last 10 days
+    f["atr_pct50"] = f["atr_pct"].rolling(50).mean()
+    # --- launchpad pattern: first move -> correction -> tightening base -> 10/20/30 averages converge -> breakout
+    f["ema10"], f["ema30"] = ema(c, 10), ema(c, 30)
+    hi60 = f["high"].rolling(60).max().shift()                       # base high (up to yesterday)
+    f["first_move"] = hi60 / f["low"].rolling(100).min().shift(20) - 1  # advance into the base high
+    f["base_depth"] = 1 - f["low"].rolling(20).min().shift() / hi60  # deepest pullback from that high
+    f["days_since_hi"] = f["high"].shift().rolling(60).apply(lambda x: 59 - np.argmax(x), raw=True)
+    mas = pd.concat([f["ema10"], f["ema20"], f["ema30"]], axis=1)
+    f["ma_spread"] = (mas.max(axis=1) - mas.min(axis=1)) / c          # how tightly the 10/20/30 averages are bunched
+    f["vol_dry"] = v.rolling(10).mean().shift() / v.rolling(50).mean().shift()  # < 1: volume drying up in the base
+    f["atr_trend"] = f["atr"].shift() / f["atr"].shift(20)            # < 1: daily ranges shrinking
+    f["ext_atr"] = (c - f["ema20"]) / f["atr"]                       # how far price is stretched above EMA20
+    up_v = v.where(c.diff() > 0, 0.0).rolling(50).sum()
+    dn_v = v.where(c.diff() < 0, 0.0).rolling(50).sum()
+    f["updown_vol"] = up_v / dn_v.replace(0, np.nan)                 # > 1: more volume on up days (accumulation)
+    mfm = ((c - f["low"]) - (f["high"] - c)) / (f["high"] - f["low"]).replace(0, np.nan)
+    f["cmf"] = (mfm.fillna(0) * v).rolling(20).sum() / v.rolling(20).sum().replace(0, np.nan)  # Chaikin money flow
+    f["bbw_min10"] = f["bb_width_pct"].shift().rolling(10).min()       # lowest band-width percentile of the last 10 days
     if index_close is not None:
         ic = index_close.reindex(f.index).ffill()
         f["rs63"] = f["roc63"] - ic.pct_change(63)

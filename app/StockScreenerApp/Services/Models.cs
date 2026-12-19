@@ -51,9 +51,13 @@ public class Signal
     {
         get
         {
-            if (Reasons.ValueKind != JsonValueKind.Object || !Reasons.TryGetProperty("factors", out var f) || f.ValueKind != JsonValueKind.Array)
-                return "";
-            return string.Join(" • ", f.EnumerateArray().Select(x => x.GetString()));
+            if (Reasons.ValueKind != JsonValueKind.Object) return "";
+            var items = new List<string?>();
+            // filters the setup passed come first, then the score factors
+            foreach (var key in new[] { "filters", "factors" })
+                if (Reasons.TryGetProperty(key, out var f) && f.ValueKind == JsonValueKind.Array)
+                    items.AddRange(f.EnumerateArray().Select(x => x.GetString()));
+            return string.Join(" • ", items.Where(x => !string.IsNullOrEmpty(x)));
         }
     }
     public bool HasFactors => Factors.Length > 0;
@@ -73,7 +77,8 @@ public class Signal
                 if (R("days_held") is { } dh) parts.Add($"{dh} days held");
                 return string.Join("  ·  ", parts);
             }
-            if (R("risk_pct") is { } rk && R("reward_pct") is { } rw) parts.Add($"Risk -{rk}% / Reward +{rw}%");
+            if (R("risk_pct") is { } rk && R("reward_pct") is { } rw)
+                parts.Add($"Risk -{rk}% / Reward +{rw}%" + (R("reward_risk") is { } rr ? $" (1:{rr})" : ""));
             else if (R("risk_pct") is { } rk2) parts.Add($"Risk -{rk2}%");
             if (R("max_hold") is { } mh) parts.Add($"Review after {mh} trading days");
             if (R("rsi") is { } r) parts.Add($"RSI {r}");

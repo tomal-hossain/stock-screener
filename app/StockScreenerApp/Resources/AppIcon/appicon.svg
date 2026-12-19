@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <svg width="456" height="456" viewBox="0 0 456 456" version="1.1" xmlns="http://www.w3.org/2000/svg">
-    <rect x="0" y="0" width="456" height="456" fill="#512BD4" />
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#14524F" />
+            <stop offset="1" stop-color="#0A2A2B" />
+        </linearGradient>
+    </defs>
+    <rect x="0" y="0" width="456" height="456" fill="url(#bg)" />
+    <!-- faint grid lines -->
+    <g stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="3">
+        <line x1="0" y1="150" x2="456" y2="150" />
+        <line x1="0" y1="228" x2="456" y2="228" />
+        <line x1="0" y1="306" x2="456" y2="306" />
+    </g>
 </svg>

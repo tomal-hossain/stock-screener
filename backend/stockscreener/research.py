@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 START = "2016-01-01"
 WF_FIRST_YEAR = 2019
 REPORTS = Path(config.STATE_DIR).parent / "reports"
-SETUP_LIST = ["momentum", "breakout", "oversold", "composite", "seasonal"]
+SETUP_LIST = ["momentum", "breakout", "pullback", "base_breakout", "composite"]
 SLOTS = 8
 
 
@@ -45,15 +45,17 @@ def load():
 
 
 def grid(setup: str, quick=False):
-    hold = 20 if setup == "seasonal" else 40
-    for reg in ["none", "dsex_ema50", "calendar", "dsex_ema50_cal"]:
-        brackets = [(2.0, 2.0), (4.0, 3.0)] if quick else [(2.0, 2.0), (2.0, 3.0), (3.0, 2.0), (4.0, 3.0)]
-        for st, tr in brackets:
-            yield Params(setup=setup, regime=reg, stop_atr=st, target_r=tr, max_hold=hold, max_positions=SLOTS)
-        trails = [(3.0, 3.0), (3.0, 5.0)] if quick else [(2.0, 3.0), (3.0, 3.0), (3.0, 4.0), (3.0, 5.0), (4.0, 5.0)]
-        for st, ta in trails:
-            yield Params(setup=setup, regime=reg, stop_atr=st, exit_mode="trail", trail_atr=ta, max_hold=80,
-                         max_positions=SLOTS)
+    """Only configurations that follow the user's risk rules: stop <= 10% (enforced in strategy), a target of
+    at least 3R, optionally locking profit with a trailing stop once 2R up."""
+    hold = 20 if setup == "seasonal" else 80
+    regimes = ["dsex_ema50", "dsex_ema50_breadth"] if quick else ["none", "dsex_ema50", "dsex_ema50_cal", "dsex_ema50_breadth"]
+    for reg in regimes:
+        for filt in ("", "trend"):
+            for st in ((2.0,) if quick else (2.0, 3.0)):
+                for tr in ((3.0, 5.0) if quick else (3.0, 4.0, 5.0)):
+                    for lock in (0.0, 2.0):
+                        yield Params(setup=setup, regime=reg, filters=filt, stop_atr=st, target_r=tr, lock_r=lock,
+                                     trail_atr=3.0, max_hold=hold, max_positions=SLOTS)
 
 
 def objective(m: dict, min_trades=15) -> float:
@@ -78,7 +80,7 @@ class Lab:
         self._legs = {}
 
     def leg(self, p: Params) -> backtest.Leg:
-        key = (p.setup, p.regime, p.min_score)
+        key = (p.setup, p.regime, p.min_score, p.filters, p.stop_mode, p.stop_atr, p.max_stop_pct)  # all entry inputs
         if key not in self._legs:
             self._legs[key] = backtest.Leg(self.feats, self.arr, self.idx_f, p)
         lg = self._legs[key]
@@ -221,9 +223,9 @@ def render_md(o: dict) -> str:
     lv = o["live"]
     L += ["", f"## Live configuration (selected on all data): {' + '.join(lv['setups']) or 'none'}", ""]
     for d in lv["legs"]:
-        ex = (f"stop {d['stop_atr']}×ATR, then SELL signal on trailing {d['trail_atr']}×ATR (max {d['max_hold']} days)"
-              if d["exit_mode"] == "trail" else f"stop {d['stop_atr']}×ATR, target {d['target_r']}R (review after {d['max_hold']} days)")
-        L.append(f"- **{d['setup']}**: regime={d['regime']}; {ex}")
+        ex = (f"stop {d['stop_atr']}×ATR (max 10%), target {d['target_r']}R"
+              + (f", trail {d['trail_atr']}×ATR after +{d['lock_r']}R" if d.get("lock_r") else "") + f" (review after {d['max_hold']} days)")
+        L.append(f"- **{d['setup']}**{' + ' + d['filters'] if d.get('filters') else ''}: regime={d['regime']}; {ex}")
     L += ["", "In-sample (all data, optimistic): " + (f"CAGR {_pct(lv['in_sample'].get('cagr'))}, max DD {_pct(lv['in_sample'].get('max_drawdown'))}" if lv["in_sample"] else "-"),
           "", "Best config per setup on all data (robust score = worse half):", ""]
     for s, v in lv["per_setup"].items():

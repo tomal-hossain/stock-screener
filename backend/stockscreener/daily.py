@@ -28,8 +28,9 @@ DHAKA = ZoneInfo("Asia/Dhaka")
 MAX_BUYS = 6  # per setup
 
 
-DEFAULT_LEGS = [Params(setup="momentum", regime="dsex_ema50", stop_atr=2.0, target_r=2.0, max_hold=20),
-                Params(setup="oversold", regime="none", stop_atr=3.0, target_r=1.5, max_hold=20)]
+# Chosen 2026-12-19 by research_rr (stop <= 10%, reward:risk >= 3): see README "Strategy in use".
+DEFAULT_LEGS = [Params(setup="momentum", filters="trend", regime="dsex_ema50_breadth", stop_atr=2.0, target_r=5.0,
+                       lock_r=2.0, trail_atr=3.0, max_hold=80, max_new_per_day=2)]
 
 
 def load_strategy() -> tuple[list[Params], int]:
@@ -44,6 +45,14 @@ def load_strategy() -> tuple[list[Params], int]:
 
 
 def exit_plan(p: Params) -> str:
+    if p.exit_mode != "trail":
+        extra = []
+        if p.be_r:
+            extra.append(f"move stop to breakeven at +{p.be_r:g}R")
+        if p.lock_r:
+            extra.append(f"trail {p.trail_atr:g}×ATR below the highest close after +{p.lock_r:g}R")
+        return (f"Place stop-loss and a {p.target_r:g}R target" + ("; " + ", ".join(extra) if extra else "")
+                + f"; review after {p.max_hold} trading days")
     if p.exit_mode == "trail":
         return (f"Place stop-loss; then hold until a SELL signal (trailing {p.trail_atr:g}×ATR"
                 + (", Supertrend" if p.st_exit else "") + f", max {p.max_hold} days)")
@@ -108,6 +117,9 @@ def run(push: bool = False, force: bool = False, now: datetime | None = None):
         inst = db.read_df("SELECT code, name, sector, category, circuit_up, circuit_down FROM instruments").set_index("code")
 
         out, seen = [], set()
+        # spread entries out (max_new_per_day): buys already recorded today count toward the limit
+        bought_today = int(db.read_df("SELECT count(*) AS n FROM holdings WHERE buy_date = %s", (trade_date,)).n.iloc[0])
+        buys_left = {p.setup: (p.max_new_per_day - bought_today if p.max_new_per_day else None) for p in legs}
         for p in legs:
             regime = bool(strategy.regime_ok(idx_f, p).loc[ts]) if ts in idx_f.index else True
             cands = []
@@ -123,7 +135,7 @@ def run(push: bool = False, force: bool = False, now: datetime | None = None):
                 f = feats[code]
                 row = f.loc[ts]
                 parts = strategy.score_parts(f).loc[ts]
-                stop, target = strategy.bracket(row.close, row.atr, p)
+                stop, target = strategy.bracket(row.close, row.atr, p, row.swing_lo)
                 if p.exit_mode == "trail":
                     target = None
                 reasons = dict(exit_plan=exit_plan(p), setup=strategy.setup_name(p), setup_key=p.setup, factors=strategy.explain(row, parts),
@@ -131,15 +143,26 @@ def run(push: bool = False, force: bool = False, now: datetime | None = None):
                                atr_pct=_num(row.atr_pct * 100), regime_ok=market_ok, max_hold=p.max_hold,
                                risk_pct=_num((row.close - stop) / row.close * 100),
                                reward_pct=_num((target - row.close) / row.close * 100) if target else None,
-                               position_size_pct=round(100 / max_positions, 1))
+                               position_size_pct=round(100 / max_positions, 1),
+                               reward_risk=round((target - row.close) / (row.close - stop), 1) if target else None,
+                               filters=[strategy.FILTERS[x] for x in strategy.filter_names(p)])
                 if np.isfinite(row.seas_n) and row.seas_n >= 3:
                     reasons["seasonal"] = (f"{ts:%B}: beat the market in {round(row.seas_hit * row.seas_n)} of "
                                            f"{int(row.seas_n)} past years (avg {row.seas_mean * 100:+.1f}%)")
                 action = "BUY" if regime else "WATCH"
+                left = buys_left[p.setup]
+                if action == "BUY" and left is not None:
+                    if left <= 0:
+                        action = "WATCH"
+                        reasons["note"] = (f"Daily limit: buy at most {p.max_new_per_day} new stocks a day, so entries are "
+                                           "spread out. Use this one only if a BUY above does not fill.")
+                    buys_left[p.setup] = left - 1
                 if not regime:
                     why = []
-                    if p.regime in ("dsex_ema50", "dsex_ema50_cal") and not market_ok:
+                    if p.regime in ("dsex_ema50", "dsex_ema50_cal", "dsex_ema50_breadth") and not market_ok:
                         why.append("DSEX is below its 50-day average")
+                    if p.regime in ("dsex_ema50_breadth", "breadth") and idx_f.breadth.loc[ts] < (0.40 if p.regime == "dsex_ema50_breadth" else 0.50):
+                        why.append(f"only {idx_f.breadth.loc[ts] * 100:.0f}% of stocks are above their 50-day average")
                     if p.regime in ("calendar", "dsex_ema50_cal") and not bool(strategy.calendar_ok(idx_f).loc[ts]):
                         why.append(f"{ts:%B} has historically been a weak month for DSEX")
                     reasons["note"] = "Buying paused: " + ("; ".join(why) or "market filter off")
@@ -158,12 +181,14 @@ def run(push: bool = False, force: bool = False, now: datetime | None = None):
                 continue
             entry = float(h.avg_price)
             entry_atr = float(since.atr.iloc[0]) if np.isfinite(since.atr.iloc[0]) else float(f.atr.loc[ts])
-            stop, target = strategy.bracket(entry, entry_atr, p)
+            stop, target = strategy.bracket(entry, entry_atr, p, float(since.swing_lo.iloc[0]))
             row = f.loc[ts]
-            ps = dict(stop=stop, target=target, highest=max(entry, float(since.close.max())))
+            ps = strategy.replay_stop(entry, stop, target, since.iloc[1:-1], p)  # stop moves from bars before today
+            ps["highest"] = max(entry, float(since.close.max()))
             days = len(since) - 1
             ex = strategy.exit_check(ps, row.open, row.high, row.low, row.close, row.atr, row.st_dir, days, p)
             trail = ps["highest"] - p.trail_atr * row.atr if p.exit_mode == "trail" else None
+            stop = ps["stop"]
             reasons = dict(holding_id=int(h.id), qty=int(h.qty), days_held=days, setup_key=p.setup,
                            pnl_pct=_num((row.close / entry - 1) * 100), highest_close=_num(ps["highest"]),
                            exit_plan=exit_plan(p), regime_ok=market_ok)

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from .strategy import Params, bracket, entry_mask, exit_check, rank_key, regime_ok
+from .strategy import Params, bracket, entry_mask, exit_check, new_position_state, rank_key, regime_ok, update_stop
 
 
 @dataclass
@@ -33,6 +33,7 @@ class Arrays:
     score: np.ndarray
     lower_lock: np.ndarray
     idx_close: np.ndarray
+    swing_lo: np.ndarray
 
 
 def to_arrays(feats: dict[str, pd.DataFrame], idx_f: pd.DataFrame) -> Arrays:
@@ -44,7 +45,7 @@ def to_arrays(feats: dict[str, pd.DataFrame], idx_f: pd.DataFrame) -> Arrays:
 
     return Arrays(
         dates, codes, wide("open"), wide("high"), wide("low"), wide("close"), wide("atr"), wide("st_dir"), wide("score"),
-        np.nan_to_num(wide("lower_lock"), nan=0).astype(bool), idx_f["close"].to_numpy(float),
+        np.nan_to_num(wide("lower_lock"), nan=0).astype(bool), idx_f["close"].to_numpy(float), wide("swing_lo"),
     )
 
 
@@ -59,7 +60,8 @@ class Leg:
         self.rank = pd.DataFrame({c: rank_key(feats[c], p) for c in arr.codes}).reindex(arr.dates).to_numpy(float)
 
 
-def run(arr: Arrays, legs: list[Leg] | Leg, start=None, end=None, capital=1_000_000.0, max_positions=None):
+def run(arr: Arrays, legs: list[Leg] | Leg, start=None, end=None, capital=1_000_000.0, max_positions=None,
+        sectors: dict[str, str] | None = None):
     legs = [legs] if isinstance(legs, Leg) else legs
     max_pos = max_positions or legs[0].p.max_positions
     dates = arr.dates
@@ -70,6 +72,7 @@ def run(arr: Arrays, legs: list[Leg] | Leg, start=None, end=None, capital=1_000_
     last_px = np.full(len(arr.codes), np.nan)
     equity = np.empty(t1 - t0)
     trades = []
+    sec = [(sectors or {}).get(c) or c for c in arr.codes]  # unknown sector: counts as its own
     for k, t in enumerate(range(t0, t1)):
         px = arr.close[t]
         has = ~np.isnan(px)
@@ -87,28 +90,36 @@ def run(arr: Arrays, legs: list[Leg] | Leg, start=None, end=None, capital=1_000_
                 fill, reason = ex
                 proceeds = ps["qty"] * fill * (1 - p.cost)
                 cash += proceeds
+                risk = 1 - ps["init_stop"] / ps["entry"]
+                ret = proceeds / ps["cost_basis"] - 1
                 trades.append(dict(code=arr.codes[j], setup=p.setup, entry_date=dates[ps["entry_t"]], exit_date=dates[t],
                                    entry=ps["entry_price"], exit=fill, days=held, reason=reason,
-                                   ret=proceeds / ps["cost_basis"] - 1, score=ps["score"]))
+                                   ret=ret, risk=risk, r=ret / risk if risk > 0 else np.nan, score=ps["score"]))
                 del pos[j]
+            else:
+                update_stop(ps, arr.high[t, j], px[j], arr.atr[t, j], p)
         # ---- entries
         if len(pos) < max_pos:
             eq = cash + sum(ps["qty"] * last_px[j] for j, ps in pos.items())
+            new_today = 0
             for leg in legs:
                 cand = [j for j in np.where(leg.entries[t] & has)[0] if j not in pos]
                 cand.sort(key=lambda j: -np.nan_to_num(leg.rank[t, j], nan=-1e9))
                 p = leg.p
                 for j in cand:
-                    if len(pos) >= max_pos:
+                    if len(pos) >= max_pos or (p.max_new_per_day and new_today >= p.max_new_per_day):
                         break
+                    if p.max_per_sector and sum(sec[i] == sec[j] for i in pos) >= p.max_per_sector:
+                        continue
                     alloc = min(eq / max_pos, cash)
                     price = px[j] * (1 + p.cost)
                     qty = int(alloc // price)
                     if qty <= 0 or np.isnan(arr.atr[t, j]):
                         continue
                     cash -= qty * price
-                    stop, target = bracket(px[j], arr.atr[t, j], p)
-                    pos[j] = dict(qty=qty, entry_price=px[j], stop=stop, target=target, entry_t=t, p=p, highest=px[j],
+                    stop, target = bracket(px[j], arr.atr[t, j], p, arr.swing_lo[t, j])
+                    new_today += 1
+                    pos[j] = dict(new_position_state(px[j], stop, target), qty=qty, entry_price=px[j], entry_t=t, p=p,
                                   cost_basis=qty * price, score=arr.score[t, j])
         equity[k] = cash + sum(ps["qty"] * last_px[j] for j, ps in pos.items())
     eq = pd.Series(equity, index=dates[t0:t1])
@@ -151,4 +162,7 @@ def metrics(eq: pd.Series, tr: pd.DataFrame, idx_close: np.ndarray) -> dict:
             avg_days=float(tr.days.mean()), avg_trade=float(tr.ret.mean()),
             trades_per_year=len(tr) / years if years else 0.0,
         )
+        if "r" in tr:
+            m.update(avg_r=float(tr.r.mean()), avg_risk=float(tr.risk.mean()), max_risk=float(tr.risk.max()),
+                     target_rate=float((tr.reason == "Target").mean()))
     return m
