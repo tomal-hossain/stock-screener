@@ -1,0 +1,9 @@
+[Unit]
+Description=Run DSE end-of-day update Sun-Thu 15:30 Asia/Dhaka (09:30 UTC)
+
+[Timer]
+OnCalendar=Sun,Mon,Tue,Wed,Thu *-*-* 09:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

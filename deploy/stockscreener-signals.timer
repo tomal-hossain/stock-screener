@@ -1,0 +1,9 @@
+[Unit]
+Description=Run DSE signal job Sun-Thu 14:10 Asia/Dhaka (08:10 UTC)
+
+[Timer]
+OnCalendar=Sun,Mon,Tue,Wed,Thu *-*-* 08:10:00 UTC
+Persistent=false
+
+[Install]
+WantedBy=timers.target

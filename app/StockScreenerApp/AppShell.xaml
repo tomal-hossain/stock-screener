@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Shell
+    x:Class="StockScreenerApp.AppShell"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:p="clr-namespace:StockScreenerApp.Pages"
+    Title="DSE Signals">
+    <TabBar>
+        <ShellContent Title="Signals" ContentTemplate="{DataTemplate p:SignalsPage}" Route="signals" />
+        <ShellContent Title="Holdings" ContentTemplate="{DataTemplate p:HoldingsPage}" Route="holdings" />
+        <ShellContent Title="History" ContentTemplate="{DataTemplate p:HistoryPage}" Route="history" />
+        <ShellContent Title="Backtest" ContentTemplate="{DataTemplate p:BacktestPage}" Route="backtest" />
+        <ShellContent Title="Settings" ContentTemplate="{DataTemplate p:SettingsPage}" Route="settings" />
+    </TabBar>
+</Shell>

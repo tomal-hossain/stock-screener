@@ -1,0 +1,25 @@
+# secrets
+.env
+*.env
+!.env.example
+token.json
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+reports/
+data_cache/
+
+# .NET / MAUI
+bin/
+obj/
+.vs/
+*.user
+*.keystore
+google-services.json
+
+# app config with API key (baked into APK)
+app/StockScreenerApp/Resources/Raw/appconfig.json

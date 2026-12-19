@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:s="clr-namespace:StockScreenerApp.Services"
+             x:Class="StockScreenerApp.Pages.SignalsPage"
+             Title="Today's signals">
+    <RefreshView x:Name="Refresh" Refreshing="OnRefreshing">
+        <CollectionView x:Name="List" SelectionMode="Single" SelectionChanged="OnSelected"
+                        IsGrouped="True" x:DataType="s:Signal">
+            <CollectionView.Header>
+                <VerticalStackLayout Padding="16,12" Spacing="4">
+                    <Label x:Name="DateLabel" FontSize="20" FontAttributes="Bold" />
+                    <Label x:Name="RegimeLabel" FontSize="13" />
+                    <Button x:Name="RunButton" Text="Get suggestions" Clicked="OnRunClicked" Margin="0,8,0,0" />
+                    <Label x:Name="RunHint" FontSize="11" TextColor="Gray"
+                           Text="Analyses live prices now (takes ~30 s). Best used 20-30 minutes before the 14:30 close." />
+                    <Label x:Name="ErrorLabel" TextColor="#C62828" IsVisible="False" />
+                </VerticalStackLayout>
+            </CollectionView.Header>
+            <CollectionView.GroupHeaderTemplate>
+                <DataTemplate x:DataType="s:SignalGroup">
+                    <Label Text="{Binding Title}" FontAttributes="Bold" FontSize="15" Padding="16,14,16,4"
+                           TextColor="{AppThemeBinding Light=#37474F, Dark=#CFD8DC}" />
+                </DataTemplate>
+            </CollectionView.GroupHeaderTemplate>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="s:Signal">
+                    <Border Margin="12,4" Padding="12" StrokeShape="RoundRectangle 10"
+                            Stroke="{AppThemeBinding Light=#E0E0E0, Dark=#424242}"
+                            BackgroundColor="{AppThemeBinding Light=White, Dark=#1E1E1E}">
+                        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="3">
+                            <Border Grid.RowSpan="2" BackgroundColor="{Binding ActionColor}" StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 6" Padding="8,4" VerticalOptions="Start">
+                                <Label Text="{Binding Action}" TextColor="White" FontAttributes="Bold" FontSize="12" />
+                            </Border>
+                            <Label Grid.Column="1" Text="{Binding Code}" FontAttributes="Bold" FontSize="17" />
+                            <Label Grid.Column="2" Text="{Binding PriceText}" FontAttributes="Bold" FontSize="17" />
+                            <Label Grid.Row="1" Grid.Column="1" Text="{Binding Name}" FontSize="12" TextColor="Gray" LineBreakMode="TailTruncation" />
+                            <Label Grid.Row="1" Grid.Column="2" Text="{Binding ScoreText}" FontSize="12" TextColor="Gray" />
+                            <Label Grid.Row="2" Grid.ColumnSpan="3" Text="{Binding Setup}" FontSize="13" FontAttributes="Italic" />
+                            <VerticalStackLayout Grid.Row="3" Grid.ColumnSpan="3" Spacing="2">
+                                <HorizontalStackLayout Spacing="16">
+                                    <Label Text="{Binding StopText}" FontSize="14" FontAttributes="Bold" TextColor="#C62828" />
+                                    <Label Text="{Binding TargetText}" FontSize="14" FontAttributes="Bold" TextColor="#1B8A4B" />
+                                </HorizontalStackLayout>
+                                <Label Text="{Binding Detail}" FontSize="12" TextColor="Gray" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Row="4" Grid.ColumnSpan="3">
+                                <Label Text="{Binding Factors}" FontSize="11" TextColor="Gray" IsVisible="{Binding HasFactors}" />
+                                <Label Text="{Binding Seasonal}" FontSize="12" TextColor="#6A1B9A" IsVisible="{Binding HasSeasonal}" />
+                                <Label Text="{Binding ExitPlan}" FontSize="12" TextColor="#1565C0" IsVisible="{Binding HasExitPlan}" />
+                                <Label Text="{Binding Note}" FontSize="12" TextColor="#E65100" IsVisible="{Binding HasNote}" />
+                            </VerticalStackLayout>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+            <CollectionView.EmptyView>
+                <Label Text="No signals yet. Pull down to refresh." HorizontalOptions="Center" Margin="0,40" TextColor="Gray" />
+            </CollectionView.EmptyView>
+        </CollectionView>
+    </RefreshView>
+</ContentPage>

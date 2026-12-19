@@ -1,0 +1,15 @@
+[Unit]
+Description=DSE Stock Screener API
+After=network.target postgresql.service
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/stockscreener/app
+Environment=STOCKSCREENER_ENV=/opt/stockscreener/.env
+ExecStart=/opt/stockscreener/.venv/bin/uvicorn stockscreener.api:app --host 127.0.0.1 --port 5080 --workers 1
+Restart=on-failure
+RestartSec=5
+MemoryMax=1500M
+
+[Install]
+WantedBy=multi-user.target
